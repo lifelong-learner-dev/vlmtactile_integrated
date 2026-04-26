@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.log
+nohup.out
+*.png
+*.jpg
+*.jpeg
+*.gcode
+*.brf
+.DS_Store

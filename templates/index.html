@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VLM Tactile Integrated</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <!-- Header -->
+    <header class="text-center mb-8">
+      <h1 class="text-3xl font-bold text-gray-900">VLM Tactile Integrated</h1>
+      <p class="mt-2 text-gray-600">
+        이미지 분석 &rarr; 접근성 설명 &rarr; 촉각 이미지 생성 &rarr; G-code 변환
+      </p>
+    </header>
+
+    <!-- Tab Navigation -->
+    <div class="flex border-b border-gray-200 mb-6">
+      <button id="tabAnalyze" onclick="switchTab('analyze')"
+        class="tab-btn px-6 py-3 font-medium text-sm border-b-2 border-blue-600 text-blue-600">
+        이미지 분석
+      </button>
+      <button id="tabGenerate" onclick="switchTab('generate')"
+        class="tab-btn px-6 py-3 font-medium text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-700">
+        프롬프트 생성
+      </button>
+    </div>
+
+    <!-- Tab 1: Image Analysis -->
+    <div id="panelAnalyze">
+      <form id="analyzeForm" action="/analyze" method="post" enctype="multipart/form-data" class="mb-8">
+        <div class="bg-white rounded-lg shadow p-6 space-y-4">
+          <!-- Image Upload -->
+          <label class="block text-sm font-medium text-gray-700">이미지 선택</label>
+          <div id="dropZone" class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-500 transition-colors">
+            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            </svg>
+            <p class="mt-2 text-sm text-gray-600">클릭하거나 파일을 드래그하세요</p>
+            <p class="mt-1 text-xs text-gray-500">PNG, JPG, WEBP</p>
+            <input id="imageInput" name="image" type="file" accept="image/*" required class="hidden">
+          </div>
+          <!-- Preview -->
+          <div id="previewContainer" class="hidden">
+            <img id="previewImg" class="max-h-48 mx-auto rounded" alt="미리보기">
+            <p id="fileName" class="text-sm text-gray-500 text-center mt-1"></p>
+          </div>
+
+          <!-- Description Level -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">설명 레벨</label>
+            <div class="flex gap-4">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="description_level" value="long" checked class="text-blue-600">
+                <span class="text-sm">상세 (Long)</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="description_level" value="medium" class="text-blue-600">
+                <span class="text-sm">보통 (Medium)</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="description_level" value="short" class="text-blue-600">
+                <span class="text-sm">간단 (Short)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Tactile Halftone Settings -->
+          <details class="border border-gray-200 rounded-lg">
+            <summary class="px-4 py-3 cursor-pointer text-sm font-medium text-gray-700 hover:bg-gray-50">
+              촉각 점화 설정
+            </summary>
+            <div class="px-4 pb-4 space-y-4">
+              <!-- Halftone Mode -->
+              <div>
+                <label class="block text-sm font-medium text-gray-600 mb-2">점화 모드</label>
+                <div class="flex gap-4">
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="halftone_mode" value="basic" checked
+                      class="text-blue-600" onchange="toggleEnhancedSettings('analyze')">
+                    <span class="text-sm">기본 (Basic)</span>
+                  </label>
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="halftone_mode" value="enhanced"
+                      {% if halftone_mode == 'enhanced' %}checked{% endif %}
+                      class="text-blue-600" onchange="toggleEnhancedSettings('analyze')">
+                    <span class="text-sm">고급 (Enhanced)</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Enhanced settings (hidden by default) -->
+              <div id="enhancedSettingsAnalyze" class="space-y-4 border-t border-gray-100 pt-4 {% if halftone_mode != 'enhanced' %}hidden{% endif %}">
+                <!-- Stroke Style -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-2">선 굵기</label>
+                  <div class="flex gap-4">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="stroke_style" value="single"
+                        {% if not stroke_style or stroke_style == 'single' %}checked{% endif %} class="text-blue-600">
+                      <span class="text-sm">단일점선</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="stroke_style" value="double"
+                        {% if stroke_style == 'double' %}checked{% endif %} class="text-blue-600">
+                      <span class="text-sm">이중점선</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="stroke_style" value="triple"
+                        {% if stroke_style == 'triple' %}checked{% endif %} class="text-blue-600">
+                      <span class="text-sm">삼중점선</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Dot Spacing -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-1">
+                    도트 밀도 (도트 간격): <span id="dotSpacingValAnalyze">{{ dot_spacing if dot_spacing else 7 }}</span>px
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-400">밀집(3)</span>
+                    <input type="range" name="dot_spacing" min="3" max="15" value="{{ dot_spacing if dot_spacing else 7 }}"
+                      class="flex-1" oninput="document.getElementById('dotSpacingValAnalyze').textContent=this.value">
+                    <span class="text-xs text-gray-400">희박(15)</span>
+                  </div>
+                </div>
+
+                <!-- Fill Dot Spacing -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-1">
+                    채움 영역 간격: <span id="fillSpacingValAnalyze">{{ fill_dot_spacing if fill_dot_spacing else 14 }}</span>px
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-400">밀집(7)</span>
+                    <input type="range" name="fill_dot_spacing" min="7" max="30" value="{{ fill_dot_spacing if fill_dot_spacing else 14 }}"
+                      class="flex-1" oninput="document.getElementById('fillSpacingValAnalyze').textContent=this.value">
+                    <span class="text-xs text-gray-400">희박(30)</span>
+                  </div>
+                </div>
+
+                <!-- Scale -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-1">
+                    크기 조정: <span id="scaleValAnalyze">{{ scale if scale else 1.0 }}</span>x
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-400">0.5x</span>
+                    <input type="range" name="scale" min="0.5" max="2.0" step="0.1" value="{{ scale if scale else 1.0 }}"
+                      class="flex-1" oninput="document.getElementById('scaleValAnalyze').textContent=parseFloat(this.value).toFixed(1)">
+                    <span class="text-xs text-gray-400">2.0x</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <button type="submit" id="analyzeBtn"
+            class="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed">
+            분석 시작
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Tab 2: Prompt Generation -->
+    <div id="panelGenerate" class="hidden">
+      <form id="generateForm" action="/generate" method="post" enctype="multipart/form-data" class="mb-8">
+        <div class="bg-white rounded-lg shadow p-6 space-y-4">
+          <label class="block text-sm font-medium text-gray-700">촉각 이미지 프롬프트</label>
+          <textarea name="prompt" rows="4" required
+            class="w-full border border-gray-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            placeholder="예: a tactile diagram of a simple house with a triangular roof, rectangular door, two square windows, black outlines on white background">{% if prompt_input %}{{ prompt_input }}{% endif %}</textarea>
+
+          <!-- Tactile Halftone Settings -->
+          <details class="border border-gray-200 rounded-lg">
+            <summary class="px-4 py-3 cursor-pointer text-sm font-medium text-gray-700 hover:bg-gray-50">
+              촉각 점화 설정
+            </summary>
+            <div class="px-4 pb-4 space-y-4">
+              <!-- Halftone Mode -->
+              <div>
+                <label class="block text-sm font-medium text-gray-600 mb-2">점화 모드</label>
+                <div class="flex gap-4">
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="halftone_mode" value="basic" checked
+                      class="text-blue-600" onchange="toggleEnhancedSettings('generate')">
+                    <span class="text-sm">기본 (Basic)</span>
+                  </label>
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="halftone_mode" value="enhanced"
+                      {% if halftone_mode == 'enhanced' and mode == 'generate' %}checked{% endif %}
+                      class="text-blue-600" onchange="toggleEnhancedSettings('generate')">
+                    <span class="text-sm">고급 (Enhanced)</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Enhanced settings -->
+              <div id="enhancedSettingsGenerate" class="space-y-4 border-t border-gray-100 pt-4 {% if not (halftone_mode == 'enhanced' and mode == 'generate') %}hidden{% endif %}">
+                <!-- Stroke Style -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-2">선 굵기</label>
+                  <div class="flex gap-4">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="stroke_style" value="single"
+                        {% if not stroke_style or stroke_style == 'single' %}checked{% endif %} class="text-blue-600">
+                      <span class="text-sm">단일점선</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="stroke_style" value="double"
+                        {% if stroke_style == 'double' and mode == 'generate' %}checked{% endif %} class="text-blue-600">
+                      <span class="text-sm">이중점선</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="stroke_style" value="triple"
+                        {% if stroke_style == 'triple' and mode == 'generate' %}checked{% endif %} class="text-blue-600">
+                      <span class="text-sm">삼중점선</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Dot Spacing -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-1">
+                    도트 밀도 (도트 간격): <span id="dotSpacingValGenerate">{{ dot_spacing if dot_spacing else 7 }}</span>px
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-400">밀집(3)</span>
+                    <input type="range" name="dot_spacing" min="3" max="15" value="{{ dot_spacing if dot_spacing else 7 }}"
+                      class="flex-1" oninput="document.getElementById('dotSpacingValGenerate').textContent=this.value">
+                    <span class="text-xs text-gray-400">희박(15)</span>
+                  </div>
+                </div>
+
+                <!-- Fill Dot Spacing -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-1">
+                    채움 영역 간격: <span id="fillSpacingValGenerate">{{ fill_dot_spacing if fill_dot_spacing else 14 }}</span>px
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-400">밀집(7)</span>
+                    <input type="range" name="fill_dot_spacing" min="7" max="30" value="{{ fill_dot_spacing if fill_dot_spacing else 14 }}"
+                      class="flex-1" oninput="document.getElementById('fillSpacingValGenerate').textContent=this.value">
+                    <span class="text-xs text-gray-400">희박(30)</span>
+                  </div>
+                </div>
+
+                <!-- Scale -->
+                <div>
+                  <label class="block text-sm font-medium text-gray-600 mb-1">
+                    크기 조정: <span id="scaleValGenerate">{{ scale if scale else 1.0 }}</span>x
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-400">0.5x</span>
+                    <input type="range" name="scale" min="0.5" max="2.0" step="0.1" value="{{ scale if scale else 1.0 }}"
+                      class="flex-1" oninput="document.getElementById('scaleValGenerate').textContent=parseFloat(this.value).toFixed(1)">
+                    <span class="text-xs text-gray-400">2.0x</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <button type="submit" id="generateBtn"
+            class="w-full bg-green-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-green-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed">
+            생성 시작
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Loading Spinner -->
+    <div id="loading" class="hidden mb-8">
+      <div class="bg-white rounded-lg shadow p-8 text-center">
+        <div class="spinner mx-auto mb-4"></div>
+        <p id="loadingText" class="text-gray-700 font-medium">처리 중입니다...</p>
+        <p class="text-sm text-gray-500 mt-1">VLM 분석 + FLUX 생성 + 후처리를 진행합니다. 잠시 기다려주세요.</p>
+      </div>
+    </div>
+
+    <!-- Error -->
+    {% if error %}
+    <div class="bg-red-50 border border-red-300 rounded-lg p-6 mb-8">
+      <h2 class="text-lg font-semibold text-red-800 mb-2">오류 발생</h2>
+      <pre class="text-sm text-red-700 whitespace-pre-wrap">{{ error }}</pre>
+    </div>
+    {% endif %}
+
+    <!-- ====== ANALYZE RESULTS ====== -->
+    {% if mode == "analyze" and description %}
+    <div class="space-y-6">
+
+      <!-- Original Image -->
+      {% if image_url %}
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">업로드된 이미지</h2>
+        <img src="{{ image_url }}" alt="원본 이미지" class="max-h-72 mx-auto rounded">
+      </div>
+      {% endif %}
+
+      <!-- Complexity Badge -->
+      {% if complexity %}
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">복잡도 판정</h2>
+        <div class="flex items-center gap-3 mb-2">
+          {% if complexity.complexity == "Simple" %}
+          <span class="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">Simple</span>
+          <span class="text-sm text-gray-500">→ FLUX img2img 직접 변환</span>
+          {% else %}
+          <span class="px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-sm font-medium">Complex</span>
+          <span class="text-sm text-gray-500">→ VLM 단순화 프롬프트 + 원본 이미지로 FLUX img2img</span>
+          {% endif %}
+        </div>
+        {% if complexity.reason %}
+        <p class="text-sm text-gray-600"><strong>이유:</strong> {{ complexity.reason }}</p>
+        {% endif %}
+        {% if complexity.recommendation %}
+        <p class="text-sm text-gray-600 mt-1"><strong>권장:</strong> {{ complexity.recommendation }}</p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <!-- Accessibility Description -->
+      <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center gap-2 mb-3">
+          <h2 class="text-lg font-semibold text-gray-900">접근성 설명</h2>
+          <span class="px-2 py-0.5 bg-blue-100 text-blue-700 rounded text-xs font-medium">{{ description_level }}</span>
+        </div>
+        <div class="prose max-w-none text-gray-700 whitespace-pre-wrap">{{ description }}</div>
+      </div>
+
+      <!-- Tactile Prompt -->
+      {% if tactile_prompt %}
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">촉각 이미지 프롬프트</h2>
+        <div class="mb-4">
+          <label class="block text-sm font-medium text-gray-600 mb-1">PROMPT</label>
+          <div class="relative">
+            <pre id="promptText" class="bg-gray-50 rounded p-3 text-sm text-gray-800 whitespace-pre-wrap">{{ tactile_prompt }}</pre>
+            <button onclick="copyText('promptText')" type="button"
+              class="absolute top-2 right-2 bg-gray-200 hover:bg-gray-300 text-gray-700 text-xs px-2 py-1 rounded">
+              복사
+            </button>
+          </div>
+        </div>
+        {% if negative_elements %}
+        <div class="mb-4">
+          <label class="block text-sm font-medium text-gray-600 mb-1">NEGATIVE ELEMENTS</label>
+          <pre class="bg-gray-50 rounded p-3 text-sm text-gray-800 whitespace-pre-wrap">{{ negative_elements }}</pre>
+        </div>
+        {% endif %}
+        {% if tactile_raw %}
+        <details class="mt-2">
+          <summary class="text-sm text-gray-500 cursor-pointer hover:text-gray-700">모델 원문 출력 보기</summary>
+          <pre class="mt-2 bg-gray-100 rounded p-3 text-xs text-gray-600 whitespace-pre-wrap">{{ tactile_raw }}</pre>
+        </details>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <!-- Step-by-step Images -->
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">변환 단계별 이미지</h2>
+        <div class="grid grid-cols-2 md:grid-cols-{% if enhanced_dots_url %}5{% else %}4{% endif %} gap-4">
+          {% if image_url %}
+          <div class="text-center">
+            <img src="{{ image_url }}" alt="원본" class="w-full rounded border">
+            <p class="text-xs text-gray-500 mt-1">원본</p>
+          </div>
+          {% endif %}
+          {% if flux_image_url %}
+          <div class="text-center">
+            <img src="{{ flux_image_url }}" alt="촉각 변환" class="w-full rounded border">
+            <p class="text-xs text-gray-500 mt-1">FLUX 촉각</p>
+          </div>
+          {% endif %}
+          {% if halftone_url %}
+          <div class="text-center">
+            <img src="{{ halftone_url }}" alt="선화" class="w-full rounded border">
+            <p class="text-xs text-gray-500 mt-1">선화</p>
+          </div>
+          {% endif %}
+          {% if dots_url %}
+          <div class="text-center">
+            <img src="{{ dots_url }}" alt="점화" class="w-full rounded border">
+            <p class="text-xs text-gray-500 mt-1">기본 점화 ({{ dot_count }}점)</p>
+          </div>
+          {% endif %}
+          {% if enhanced_dots_url %}
+          <div class="text-center">
+            <img src="{{ enhanced_dots_url }}" alt="고급 점화" class="w-full rounded border ring-2 ring-blue-400">
+            <p class="text-xs text-blue-600 font-medium mt-1">고급 점화 ({{ dot_count }}점)</p>
+            {% if enhanced_info %}
+            <p class="text-xs text-gray-400">윤곽: {{ enhanced_info.outline_count }} | 채움: {{ enhanced_info.fill_count }}</p>
+            {% endif %}
+            <p class="text-xs text-gray-400">선: {{ stroke_style }} | 밀도: {{ dot_spacing }}px | 채움: {{ fill_dot_spacing }}px | 크기: {{ scale }}x</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- G-code Download -->
+      {% if gcode_data %}
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">G-code / BRF 출력</h2>
+        <div class="flex flex-wrap gap-3">
+          {% if gcode_data.gcode_text %}
+          <button onclick="downloadFile('tactile_output.gcode', gcodeText)" type="button"
+            class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-700">
+            G-code 다운로드
+          </button>
+          {% endif %}
+          {% if gcode_data.brf %}
+          <button onclick="downloadFile('tactile_output.brf', brfText)" type="button"
+            class="bg-purple-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-purple-700">
+            BRF 다운로드
+          </button>
+          {% endif %}
+          {% if gcode_data.brf_unicode %}
+          <button onclick="downloadFile('tactile_braille.txt', brfUnicodeText)" type="button"
+            class="bg-teal-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-teal-700">
+            점자 유니코드 다운로드
+          </button>
+          {% endif %}
+          {% if gcode_data.free_txt %}
+          <button onclick="downloadFile('tactile_coords.txt', freeTxt)" type="button"
+            class="bg-gray-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-700">
+            좌표 파일 다운로드
+          </button>
+          {% endif %}
+        </div>
+        {% if gcode_data.pages is defined %}
+        <p class="text-sm text-gray-500 mt-3">페이지: {{ gcode_data.pages }} | 도트: {{ dot_count }} | 솔레노이드: {{ gcode_data.solenoid_mode }}</p>
+        {% endif %}
+
+        <!-- SVG Preview -->
+        {% if gcode_data.dot_preview_svg %}
+        <details class="mt-4">
+          <summary class="text-sm text-gray-500 cursor-pointer hover:text-gray-700">도트 미리보기 (A4 용지)</summary>
+          <div class="mt-2 border rounded p-2 bg-gray-50">{{ gcode_data.dot_preview_svg | safe }}</div>
+        </details>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- ====== GENERATE RESULTS ====== -->
+    {% if mode == "generate" and flux_image_url %}
+    <div class="space-y-6">
+      <!-- Step-by-step Images -->
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">변환 단계별 이미지</h2>
+        <div class="grid grid-cols-1 md:grid-cols-{% if enhanced_dots_url %}4{% else %}3{% endif %} gap-4">
+          {% if flux_image_url %}
+          <div class="text-center">
+            <img src="{{ flux_image_url }}" alt="FLUX 생성" class="w-full rounded border">
+            <p class="text-xs text-gray-500 mt-1">FLUX 촉각</p>
+          </div>
+          {% endif %}
+          {% if halftone_url %}
+          <div class="text-center">
+            <img src="{{ halftone_url }}" alt="선화" class="w-full rounded border">
+            <p class="text-xs text-gray-500 mt-1">선화</p>
+          </div>
+          {% endif %}
+          {% if dots_url %}
+          <div class="text-center">
+            <img src="{{ dots_url }}" alt="점화" class="w-full rounded border">
+            <p class="text-xs text-gray-500 mt-1">기본 점화 ({{ dot_count }}점)</p>
+          </div>
+          {% endif %}
+          {% if enhanced_dots_url %}
+          <div class="text-center">
+            <img src="{{ enhanced_dots_url }}" alt="고급 점화" class="w-full rounded border ring-2 ring-blue-400">
+            <p class="text-xs text-blue-600 font-medium mt-1">고급 점화 ({{ dot_count }}점)</p>
+            {% if enhanced_info %}
+            <p class="text-xs text-gray-400">윤곽: {{ enhanced_info.outline_count }} | 채움: {{ enhanced_info.fill_count }}</p>
+            {% endif %}
+            <p class="text-xs text-gray-400">선: {{ stroke_style }} | 밀도: {{ dot_spacing }}px | 채움: {{ fill_dot_spacing }}px | 크기: {{ scale }}x</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- G-code Download -->
+      {% if gcode_data %}
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-3">G-code / BRF 출력</h2>
+        <div class="flex flex-wrap gap-3">
+          {% if gcode_data.gcode_text %}
+          <button onclick="downloadFile('tactile_output.gcode', gcodeText)" type="button"
+            class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-700">
+            G-code 다운로드
+          </button>
+          {% endif %}
+          {% if gcode_data.brf %}
+          <button onclick="downloadFile('tactile_output.brf', brfText)" type="button"
+            class="bg-purple-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-purple-700">
+            BRF 다운로드
+          </button>
+          {% endif %}
+          {% if gcode_data.brf_unicode %}
+          <button onclick="downloadFile('tactile_braille.txt', brfUnicodeText)" type="button"
+            class="bg-teal-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-teal-700">
+            점자 유니코드 다운로드
+          </button>
+          {% endif %}
+          {% if gcode_data.free_txt %}
+          <button onclick="downloadFile('tactile_coords.txt', freeTxt)" type="button"
+            class="bg-gray-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-700">
+            좌표 파일 다운로드
+          </button>
+          {% endif %}
+        </div>
+        {% if gcode_data.pages is defined %}
+        <p class="text-sm text-gray-500 mt-3">페이지: {{ gcode_data.pages }} | 도트: {{ dot_count }} | 솔레노이드: {{ gcode_data.solenoid_mode }}</p>
+        {% endif %}
+
+        {% if gcode_data.dot_preview_svg %}
+        <details class="mt-4">
+          <summary class="text-sm text-gray-500 cursor-pointer hover:text-gray-700">도트 미리보기 (A4 용지)</summary>
+          <div class="mt-2 border rounded p-2 bg-gray-50">{{ gcode_data.dot_preview_svg | safe }}</div>
+        </details>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+  </div>
+
+  <script>
+    // ── Enhanced settings toggle ──
+    function toggleEnhancedSettings(formType) {
+      const suffix = formType === 'analyze' ? 'Analyze' : 'Generate';
+      const panel = document.getElementById('enhancedSettings' + suffix);
+      const formId = formType === 'analyze' ? 'analyzeForm' : 'generateForm';
+      const form = document.getElementById(formId);
+      const selected = form.querySelector('input[name="halftone_mode"]:checked');
+      if (selected && selected.value === 'enhanced') {
+        panel.classList.remove('hidden');
+      } else {
+        panel.classList.add('hidden');
+      }
+    }
+
+    // ── Tab switching ──
+    function switchTab(tab) {
+      document.getElementById('panelAnalyze').classList.toggle('hidden', tab !== 'analyze');
+      document.getElementById('panelGenerate').classList.toggle('hidden', tab !== 'generate');
+      document.getElementById('tabAnalyze').classList.toggle('border-blue-600', tab === 'analyze');
+      document.getElementById('tabAnalyze').classList.toggle('text-blue-600', tab === 'analyze');
+      document.getElementById('tabAnalyze').classList.toggle('border-transparent', tab !== 'analyze');
+      document.getElementById('tabAnalyze').classList.toggle('text-gray-500', tab !== 'analyze');
+      document.getElementById('tabGenerate').classList.toggle('border-blue-600', tab === 'generate');
+      document.getElementById('tabGenerate').classList.toggle('text-blue-600', tab === 'generate');
+      document.getElementById('tabGenerate').classList.toggle('border-transparent', tab !== 'generate');
+      document.getElementById('tabGenerate').classList.toggle('text-gray-500', tab !== 'generate');
+    }
+
+    // Show correct tab based on result mode
+    {% if mode == "generate" %}
+    switchTab('generate');
+    {% endif %}
+
+    // ── Drag & drop ──
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('imageInput');
+    const previewContainer = document.getElementById('previewContainer');
+    const previewImg = document.getElementById('previewImg');
+    const fileNameEl = document.getElementById('fileName');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-blue-500', 'bg-blue-50');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+      if (e.dataTransfer.files.length) {
+        fileInput.files = e.dataTransfer.files;
+        showPreview(e.dataTransfer.files[0]);
+      }
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) showPreview(fileInput.files[0]);
+    });
+
+    function showPreview(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        fileNameEl.textContent = file.name;
+        previewContainer.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ── Form submit loading ──
+    const loading = document.getElementById('loading');
+    const loadingText = document.getElementById('loadingText');
+
+    document.getElementById('analyzeForm').addEventListener('submit', () => {
+      loading.classList.remove('hidden');
+      loadingText.textContent = '이미지를 분석하고 있습니다...';
+      document.getElementById('analyzeBtn').disabled = true;
+      document.getElementById('analyzeBtn').textContent = '분석 중...';
+    });
+
+    document.getElementById('generateForm').addEventListener('submit', () => {
+      loading.classList.remove('hidden');
+      loadingText.textContent = '촉각 이미지를 생성하고 있습니다...';
+      document.getElementById('generateBtn').disabled = true;
+      document.getElementById('generateBtn').textContent = '생성 중...';
+    });
+
+    // ── Copy & Download helpers ──
+    function copyText(elementId) {
+      const text = document.getElementById(elementId).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = event.target;
+        btn.textContent = '복사됨!';
+        setTimeout(() => btn.textContent = '복사', 1500);
+      });
+    }
+
+    // G-code/BRF data from server (embedded)
+    {% if gcode_data %}
+    const gcodeText = {{ gcode_data.gcode_text | default("", true) | tojson }};
+    const brfText = {{ gcode_data.brf | default("", true) | tojson }};
+    const brfUnicodeText = {{ gcode_data.brf_unicode | default("", true) | tojson }};
+    const freeTxt = {{ gcode_data.free_txt | default("", true) | tojson }};
+    {% else %}
+    const gcodeText = "";
+    const brfText = "";
+    const brfUnicodeText = "";
+    const freeTxt = "";
+    {% endif %}
+
+    function downloadFile(filename, content) {
+      const blob = new Blob([content], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

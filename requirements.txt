@@ -1,0 +1,15 @@
+torch
+torchvision
+transformers @ git+https://github.com/huggingface/transformers.git
+diffusers @ git+https://github.com/huggingface/diffusers.git
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+pillow
+accelerate
+peft
+sentencepiece
+safetensors
+opencv-python-headless
+numpy
